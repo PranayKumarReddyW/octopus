@@ -1,0 +1,17 @@
+# Local secrets & credentials (never commit tokens or API keys)
+*.env
+*.secrets.json
+*.tfvars
+*.auto.tfvars
+*.pem
+*.key
+
+# Terraform state & cache
+terraform/.terraform/
+terraform/terraform.tfstate
+terraform/terraform.tfstate.*
+terraform/crash.log
+
+# Packaged artifacts & temp logs
+*.zip
+*.log

@@ -1,0 +1,49 @@
+# Dependencies (keep package-lock.json tracked for npm ci)
+node_modules/
+
+# Environment variables & secrets (never commit real tokens/keys)
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# App build & test output
+app/dist/
+app/dist-ssr/
+coverage/
+.eslintcache
+
+# Playwright output & caches
+e2e/playwright-report/
+e2e/test-results/
+e2e/blob-report/
+e2e/playwright/.cache/
+e2e/playwright/.auth/
+
+# Packaged artifacts
+packages/
+*.zip
+
+# Octopus / Terraform
+octopus/terraform/.terraform/
+octopus/terraform/terraform.tfstate
+octopus/terraform/terraform.tfstate.*
+octopus/terraform/terraform.tfvars
+octopus/terraform/*.auto.tfvars
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

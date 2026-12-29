@@ -1,0 +1,19 @@
+# Dependencies (keep package-lock.json committed for npm ci)
+node_modules/
+
+# Playwright reports, traces & artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Local env files
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+npm-debug.log*

@@ -1,0 +1,17 @@
+{
+  "name": "react-form-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:local": "BASE_URL=http://localhost:4173 TEST_LOCAL=true playwright test",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}

@@ -1,0 +1,21 @@
+# Dependencies (keep package-lock.json committed for npm ci)
+node_modules/
+
+# Vite build output
+dist/
+dist-ssr/
+
+# Vitest coverage & caches
+coverage/
+.vite/
+.eslintcache
+
+# Local env files
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+npm-debug.log*

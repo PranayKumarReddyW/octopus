@@ -1,0 +1,67 @@
+# Reference Octopus Deploy Config-as-Code (OCL) project variables.
+# NEVER commit real tokens or passwords. Enter sensitive values directly in the
+# Octopus UI or via Terraform / secret manager.
+
+variable "GitHub.Owner" {
+    value "your-org-or-username" {}
+}
+
+variable "GitHub.Repo" {
+    value "your-repo-name" {}
+}
+
+variable "GitHub.Branch" {
+    value "main" {}
+}
+
+variable "GitHub.PlaywrightWorkflow" {
+    value "e2e-playwright.yml" {}
+}
+
+variable "GitHub.ApiBaseUrl" {
+    value "https://api.github.com" {}
+}
+
+# Store as a SENSITIVE variable in Octopus UI (is_sensitive = true).
+# Use a fine-grained PAT scoped ONLY to Actions (Read & Write) on this single repo.
+variable "GitHub.Token" {
+    value "" {
+        is_sensitive = true
+    }
+}
+
+variable "App.BaseUrl" {
+    value "https://dev-form.example.com" {
+        scope {
+            environment = ["dev"]
+        }
+    }
+    value "https://qa-form.example.com" {
+        scope {
+            environment = ["qa"]
+        }
+    }
+    value "https://form.example.com" {
+        scope {
+            environment = ["production"]
+        }
+    }
+}
+
+variable "App.InstallPath" {
+    value "/var/www/react-form-app/dev" {
+        scope {
+            environment = ["dev"]
+        }
+    }
+    value "/var/www/react-form-app/qa" {
+        scope {
+            environment = ["qa"]
+        }
+    }
+    value "/var/www/react-form-app/prod" {
+        scope {
+            environment = ["production"]
+        }
+    }
+}

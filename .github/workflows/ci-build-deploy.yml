@@ -1,0 +1,182 @@
+name: CI - Build, Test, Package & Deploy to Octopus
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'e2e/**'
+      - '.github/workflows/ci-build-deploy.yml'
+  workflow_dispatch:
+    inputs:
+      deploy_environment:
+        description: 'Target Octopus environment for initial deployment'
+        required: true
+        type: choice
+        default: DEV
+        options:
+          - DEV
+          - QA
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-build-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '20'
+  PACKAGE_ID: 'react-form-app'
+  OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE || 'Default' }}
+  OCTOPUS_PROJECT: ${{ vars.OCTOPUS_PROJECT || 'React Contact Form' }}
+  OCTOPUS_CHANNEL: ${{ vars.OCTOPUS_CHANNEL || 'Default' }}
+
+jobs:
+  build-test-package:
+    name: Build, Unit Test & Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      package_path: ${{ steps.package.outputs.path }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install application dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Run unit tests
+        working-directory: app
+        run: npm test
+
+      - name: Build React application
+        working-directory: app
+        run: npm run build
+
+      - name: Compute package version (SemVer)
+        id: version
+        run: |
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          echo "value=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Package version: ${VERSION}"
+
+      - name: Create deployment ZIP artifact
+        id: package
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          mkdir -p packages
+          ZIP_NAME="${PACKAGE_ID}.${VERSION}.zip"
+          ZIP_PATH="${GITHUB_WORKSPACE}/packages/${ZIP_NAME}"
+          (cd app/dist && zip -r -q "${ZIP_PATH}" .)
+          ls -lh "${ZIP_PATH}"
+          echo "path=packages/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload ZIP artifact to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE_ID }}-${{ steps.version.outputs.value }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+
+  push-and-deploy:
+    name: Push to Octopus & Deploy to DEV
+    needs: build-test-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ github.event.inputs.deploy_environment || 'DEV' }}
+
+    env:
+      OCTOPUS_URL: ${{ secrets.OCTOPUS_URL }}
+      OCTOPUS_API_KEY: ${{ secrets.OCTOPUS_API_KEY }}
+      PACKAGE_VERSION: ${{ needs.build-test-package.outputs.version }}
+      PACKAGE_PATH: ${{ needs.build-test-package.outputs.package_path }}
+      TARGET_ENV: ${{ github.event.inputs.deploy_environment || 'DEV' }}
+
+    steps:
+      - name: Download ZIP artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.PACKAGE_ID }}-${{ env.PACKAGE_VERSION }}
+          path: packages
+
+      - name: Validate required Octopus secrets
+        run: |
+          set -euo pipefail
+          if [ -z "${OCTOPUS_URL}" ] || [ -z "${OCTOPUS_API_KEY}" ]; then
+            echo "::error::OCTOPUS_URL and OCTOPUS_API_KEY secrets must be configured."
+            exit 1
+          fi
+
+      - name: Install Octopus CLI
+        uses: octopusdeploy/install-octopus-cli-action@v3
+        with:
+          version: latest
+
+      - name: Push package to Octopus built-in feed
+        run: |
+          set -euo pipefail
+          octopus package upload \
+            --server "${OCTOPUS_URL}" \
+            --api-key "${OCTOPUS_API_KEY}" \
+            --space "${OCTOPUS_SPACE}" \
+            --package "${PACKAGE_PATH}" \
+            --overwrite-mode OverwriteExisting
+
+      - name: Create Octopus release
+        run: |
+          set -euo pipefail
+          RELEASE_NOTES="Commit: ${GITHUB_SHA} | Workflow: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          octopus release create \
+            --server "${OCTOPUS_URL}" \
+            --api-key "${OCTOPUS_API_KEY}" \
+            --space "${OCTOPUS_SPACE}" \
+            --project "${OCTOPUS_PROJECT}" \
+            --version "${PACKAGE_VERSION}" \
+            --channel "${OCTOPUS_CHANNEL}" \
+            --package "${PACKAGE_ID}:${PACKAGE_VERSION}" \
+            --release-notes "${RELEASE_NOTES}"
+
+      - name: Trigger Octopus deployment (non-blocking)
+        # Note: Deliberately omits --wait so this CI runner does not sit idle (and double-bill
+        # runner minutes) while Octopus deploys and then dispatches e2e-playwright.yml.
+        # Octopus itself owns the deployment lifecycle gate and blocks promotion if E2E fails.
+        run: |
+          set -euo pipefail
+          octopus release deploy \
+            --server "${OCTOPUS_URL}" \
+            --api-key "${OCTOPUS_API_KEY}" \
+            --space "${OCTOPUS_SPACE}" \
+            --project "${OCTOPUS_PROJECT}" \
+            --version "${PACKAGE_VERSION}" \
+            --environment "${TARGET_ENV}" \
+            --no-prompt
+
+      - name: Write CI summary
+        run: |
+          {
+            echo "## Deployment Triggered in Octopus Deploy"
+            echo ""
+            echo "- **Project:** ${OCTOPUS_PROJECT}"
+            echo "- **Space:** ${OCTOPUS_SPACE}"
+            echo "- **Package Version:** \`${PACKAGE_VERSION}\`"
+            echo "- **Target Environment:** \`${TARGET_ENV}\`"
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo ""
+            echo "Octopus will deploy the app and automatically trigger \`e2e-playwright.yml\`."
+          } >> "$GITHUB_STEP_SUMMARY"

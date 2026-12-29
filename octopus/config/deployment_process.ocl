@@ -1,0 +1,61 @@
+# Reference Octopus Deploy Config-as-Code (OCL) deployment process.
+# Equivalent UI steps are documented in docs/CICD_GUIDE.md.
+
+step "deploy-react-app" {
+    name = "Deploy React Application"
+    properties = {
+        "Octopus.Action.TargetRoles" = "web-server"
+    }
+
+    action {
+        action_type = "Octopus.TentaclePackage"
+        name = "Deploy React Application"
+        properties = {
+            "Octopus.Action.EnabledFeatures" = "Octopus.Features.CustomDirectory,Octopus.Features.CustomScripts"
+            "Octopus.Action.Package.CustomInstallationDirectory" = "#{App.InstallPath}"
+            "Octopus.Action.Package.CustomInstallationDirectoryPurgeExclusions" = ""
+            "Octopus.Action.Package.CustomInstallationDirectoryShouldBePurgedBeforeDeployment" = "True"
+            "Octopus.Action.Package.DownloadOnTentacle" = "False"
+            "Octopus.Action.Package.FeedId" = "octopus-server-built-in"
+            "Octopus.Action.Package.PackageId" = "react-form-app"
+            "Octopus.Action.CustomScripts.PostDeploy.ps1" = <<-EOT
+                $indexPath = Join-Path "#{Octopus.Action.Package.InstallationDirectoryPath}" "index.html"
+                if (-not (Test-Path $indexPath)) { throw "Missing index.html at $indexPath" }
+                Write-Host "Verified deployed index.html at $indexPath"
+                EOT
+        }
+        worker_pool_variable = ""
+
+        packages {
+            acquisition_location = "Server"
+            feed = "octopus-server-built-in"
+            package_id = "react-form-app"
+            properties = {
+                "SelectionMode" = "immediate"
+            }
+        }
+    }
+}
+
+step "run-playwright-e2e-gate" {
+    name = "Trigger & Wait for Playwright E2E (GitHub Actions)"
+    # Runs only in DEV and QA (add Staging if desired). Skipped in Production
+    # so Prod promotes the already-verified release without mutating test state.
+    condition = "Success"
+
+    action {
+        action_type = "Octopus.Script"
+        name = "Trigger & Wait for Playwright E2E (GitHub Actions)"
+        environments = ["dev", "qa"]
+        execution_properties = {
+            "Octopus.Action.RunOnServer" = "true"
+            "Octopus.Action.Script.ScriptBody" = <<-EOT
+                # Paste the contents of octopus/scripts/Trigger-PlaywrightE2E.ps1 here
+                # OR reference it from a Git-backed package / script module.
+                EOT
+            "Octopus.Action.Script.ScriptSource" = "Inline"
+            "Octopus.Action.Script.Syntax" = "PowerShell"
+        }
+        worker_pool = "hosted-ubuntu"
+    }
+}
