@@ -16,7 +16,7 @@ export default function App() {
 
   return (
     <main className="container">
-      <h1>Contact Us</h1>
+      <h1>Contact Uss</h1>
 
       {submitted && (
         <div role="status" className="success" data-testid="success-message">
